@@ -555,7 +555,7 @@ Object.keys(SPRITE_FILES).forEach(type => {
 
   Object.keys(SPRITE_FILES[type]).forEach(pose => {
     const img = new Image();
-    img.src = "/static/sprites/" + SPRITE_FILES[type][pose];
+    img.src = "./" + SPRITE_FILES[type][pose];
     sprites[type][pose] = img;
   });
 });
@@ -1089,7 +1089,7 @@ function playCutscene(result) {
     };
 
     video.classList.toggle("defeat", result === "lose");
-    video.src = "/static/videos/" + fileName;
+    video.src = "./" + fileName;
     video.muted = !soundEnabled;
     video.volume = 1.0;
     video.currentTime = 0;
