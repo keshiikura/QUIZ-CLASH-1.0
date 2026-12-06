@@ -1,13 +1,17 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>QUIZ CLASH</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+  <!-- GitHub Pages CSS -->
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main id="game">
+
     <section id="home-screen" class="screen active">
       <div class="title-wrap">
         <p class="eyebrow">BSIT 1C NE</p>
@@ -237,14 +241,17 @@
         <button class="pixel-button danger-button" id="settings-home">MAIN MENU</button>
       </div>
     </div>
+
     <div id="cutscene-modal" class="modal-overlay cutscene-overlay" aria-hidden="true">
       <div class="cutscene-box">
         <video id="cutscene-video" playsinline preload="auto"></video>
         <button class="pixel-button" id="skip-cutscene" type="button">SKIP CUTSCENE</button>
       </div>
     </div>
+
   </main>
 
-  <script src="{{ url_for('static', filename='scrippt.js') }}" defer></script>
+  <!-- GitHub Pages JavaScript -->
+  <script src="scrippt.js" defer></script>
 </body>
 </html>
