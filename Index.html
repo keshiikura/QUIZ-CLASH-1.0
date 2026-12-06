@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QUIZ CLASH</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main id="game">
+    <section id="home-screen" class="screen active">
+      <div class="title-wrap">
+        <p class="eyebrow">BSIT 1C NE</p>
+        <h1 class="game-title">QUIZ <span>CLASH</span></h1>
+        <p class="subtitle">THINK FAST. FIGHT SMART. WIN THE QUIZ.</p>
+
+        <div class="home-art">
+          <canvas id="home-player" width="160" height="180"></canvas>
+          <div class="vs">VS</div>
+          <canvas id="home-enemy" width="160" height="180"></canvas>
+        </div>
+
+        <button class="pixel-button primary" id="play-button">PLAY GAME</button>
+        <button class="pixel-button" id="setup-button">SET UP QUESTIONNAIRES</button>
+        <button class="pixel-button" id="leaderboard-button">LEADERBOARD</button>
+        <button class="pixel-button" id="how-button">HOW TO PLAY</button>
+        <button class="sound-button" id="home-sound">SOUND: ON</button>
+      </div>
+
+      <footer>QUIZ CLASH • TECH WEEK 2026</footer>
+    </section>
+
+    <section id="setup-screen" class="screen">
+      <div class="panel setup-panel">
+        <p class="eyebrow">QUIZ BUILDER</p>
+        <h2 id="setup-heading">SET UP QUESTIONNAIRES</h2>
+        <p class="setup-description">
+          Add or edit your questions, categories, and answer choices.
+          You need at least ten questions to play.
+        </p>
+
+        <form id="question-form" class="question-form">
+          <label for="category-input">Category:</label>
+          <input id="category-input" type="text" placeholder="e.g. PROGRAMMING, HARDWARE, NETWORKING" value="GENERAL KNOWLEDGE">
+
+          <label for="question-input">Question:</label>
+          <textarea id="question-input" required placeholder="Type your question here..."></textarea>
+
+          <label for="correct-input">Correct Choice:</label>
+          <input id="correct-input" type="text" required placeholder="Enter the correct answer">
+
+          <label for="wrong1-input">Wrong Choice 1:</label>
+          <input id="wrong1-input" type="text" required placeholder="Enter wrong choice 1">
+
+          <label for="wrong2-input">Wrong Choice 2:</label>
+          <input id="wrong2-input" type="text" required placeholder="Enter wrong choice 2">
+
+          <label for="wrong3-input">Wrong Choice 3:</label>
+          <input id="wrong3-input" type="text" required placeholder="Enter wrong choice 3">
+
+          <button class="pixel-button primary" id="save-question-btn" type="submit">ADD QUESTION</button>
+          <button class="pixel-button danger-button" id="cancel-edit-btn" type="button" style="display: none;">CANCEL EDIT</button>
+        </form>
+
+        <div class="question-list-heading">
+          <h3>YOUR QUESTIONS</h3>
+          <span id="question-count">0 questions added</span>
+        </div>
+
+        <div id="saved-question-list" class="saved-question-list">
+          <p class="empty-questions">No questions added yet.</p>
+        </div>
+
+        <button class="pixel-button" id="setup-back">BACK TO HOME</button>
+      </div>
+    </section>
+
+    <section id="how-screen" class="screen">
+      <div class="panel">
+        <p class="eyebrow">GAME GUIDE</p>
+        <h2>HOW TO PLAY</h2>
+
+        <div class="instructions">
+          <p>⚔️ Answer within 15 seconds to attack your opponent.</p>
+          <p>❤️ You and Quiz Bot start with 5 hearts each.</p>
+          <p>🔥 Every 3 correct answers in a row triggers a CRITICAL HIT (2x damage!).</p>
+          <p>❌ Wrong answers or running out of time let Quiz Bot attack you.</p>
+          <p>⌨️ Shortcuts: Press A–D (or 1–4) to answer, and Enter for Next Question.</p>
+        </div>
+
+        <button class="pixel-button primary" id="how-back">GOT IT!</button>
+      </div>
+    </section>
+
+    <section id="select-screen" class="screen">
+      <div class="panel selection-panel">
+        <p class="eyebrow">PLAYER SETUP</p>
+        <h2>CHOOSE YOUR CHARACTER</h2>
+
+        <div class="player-name-wrap">
+          <label for="player-name-input">YOUR NAME / NICKNAME:</label>
+          <input id="player-name-input" type="text" maxlength="16" placeholder="Enter your name (optional)">
+        </div>
+
+        <div class="character-options">
+          <button class="character-card selected" data-character="male">
+            <canvas id="male-preview" width="160" height="180"></canvas>
+            <strong>STUDENT A</strong>
+            <small>GRAY UNIFORM</small>
+          </button>
+
+          <button class="character-card" data-character="female">
+            <canvas id="female-preview" width="160" height="180"></canvas>
+            <strong>STUDENT B</strong>
+            <small>GRAY + BLUE UNIFORM</small>
+          </button>
+        </div>
+
+        <button class="pixel-button primary" id="start-battle">START BATTLE</button>
+        <button class="pixel-button" id="select-back">BACK</button>
+      </div>
+    </section>
+
+    <section id="battle-screen" class="screen">
+      <header class="battle-header">
+        <div class="round-label">
+          QUESTION <span id="question-number">1</span>/<span id="question-total">0</span>
+        </div>
+        <div class="streak-badge" id="streak-badge">STREAK: 0</div>
+        <button class="sound-button" id="settings-button">SETTINGS</button>
+      </header>
+
+      <div class="arena" id="battle-arena">
+        <div class="fighter player-fighter" id="player-fighter">
+          <div class="damage-popup" id="player-damage"></div>
+          <div class="fighter-info">
+            <strong id="player-name">PLAYER</strong>
+            <div class="hearts" id="player-hearts">❤️❤️❤️❤️❤️</div>
+          </div>
+          <canvas id="player-sprite" width="220" height="230"></canvas>
+        </div>
+
+        <div class="arena-vs">VS</div>
+
+        <div class="fighter enemy-fighter" id="enemy-fighter">
+          <div class="damage-popup" id="enemy-damage"></div>
+          <div class="fighter-info">
+            <strong>QUIZ BOT</strong>
+            <div class="hearts" id="enemy-hearts">❤️❤️❤️❤️❤️</div>
+          </div>
+          <canvas id="enemy-sprite" width="220" height="230"></canvas>
+        </div>
+      </div>
+
+      <section class="quiz-panel">
+        <div class="question-meta">
+          <span>YOUR CHALLENGE</span>
+          <span id="question-category">GENERAL KNOWLEDGE</span>
+        </div>
+
+        <div class="timer-wrap">
+          <div class="timer-bar-bg">
+            <div class="timer-bar-fill" id="timer-bar"></div>
+          </div>
+          <span class="timer-text" id="timer-text">15s</span>
+        </div>
+
+        <h2 id="question-text">Loading question...</h2>
+
+        <div class="answers" id="answer-options">
+          <button class="answer-button" data-index="0">A. Answer</button>
+          <button class="answer-button" data-index="1">B. Answer</button>
+          <button class="answer-button" data-index="2">C. Answer</button>
+          <button class="answer-button" data-index="3">D. Answer</button>
+        </div>
+
+        <p id="feedback" aria-live="polite">Choose your answer!</p>
+        <button class="pixel-button primary next-button" id="next-question" disabled>NEXT QUESTION</button>
+      </section>
+    </section>
+
+    <section id="result-screen" class="screen">
+      <div class="panel result-panel">
+        <p class="eyebrow" id="result-eyebrow">BATTLE COMPLETE</p>
+        <h1 id="result-title">YOU WIN!</h1>
+        <p id="result-message">Congratulations!</p>
+
+        <div class="result-score">
+          <div>
+            <span>YOUR HEARTS</span>
+            <strong id="final-player-hearts">5</strong>
+          </div>
+          <div>
+            <span>QUIZ BOT HEARTS</span>
+            <strong id="final-enemy-hearts">0</strong>
+          </div>
+          <div>
+            <span>BEST STREAK</span>
+            <strong id="final-streak">0</strong>
+          </div>
+          <div>
+            <span>CLEAR TIME</span>
+            <strong id="final-time">0.0s</strong>
+          </div>
+        </div>
+
+        <p id="result-detail"></p>
+
+        <button class="pixel-button primary" id="play-again">PLAY AGAIN</button>
+        <button class="pixel-button" id="result-leaderboard">VIEW LEADERBOARD</button>
+        <button class="pixel-button" id="main-menu">MAIN MENU</button>
+      </div>
+    </section>
+
+    <section id="leaderboard-screen" class="screen">
+      <div class="panel leaderboard-panel">
+        <p class="eyebrow">TECH WEEK 2026 HALL OF FAME</p>
+        <h2>LEADERBOARD</h2>
+
+        <div id="leaderboard-list" class="leaderboard-list">
+          <p class="empty-questions">Loading scores...</p>
+        </div>
+        <button class="pixel-button danger-button" id="reset-leaderboard">RESET LEADERBOARD</button>
+        <button class="pixel-button" id="leaderboard-back">BACK TO HOME</button>
+      </div>
+    </section>
+
+    <div id="settings-modal" class="modal-overlay" aria-hidden="true">
+      <div class="panel settings-panel">
+        <p class="eyebrow">GAME PAUSED</p>
+        <h2>SETTINGS</h2>
+
+        <button class="pixel-button primary" id="settings-resume">RESUME GAME</button>
+        <button class="pixel-button" id="battle-sound">SOUND: ON</button>
+        <button class="pixel-button" id="settings-restart">RESTART BATTLE</button>
+        <button class="pixel-button" id="settings-character">CHANGE CHARACTER</button>
+        <button class="pixel-button danger-button" id="settings-home">MAIN MENU</button>
+      </div>
+    </div>
+    <div id="cutscene-modal" class="modal-overlay cutscene-overlay" aria-hidden="true">
+      <div class="cutscene-box">
+        <video id="cutscene-video" playsinline preload="auto"></video>
+        <button class="pixel-button" id="skip-cutscene" type="button">SKIP CUTSCENE</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="{{ url_for('static', filename='scrippt.js') }}" defer></script>
+</body>
+</html>
