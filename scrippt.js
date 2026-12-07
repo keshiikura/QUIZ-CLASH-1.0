@@ -1,12 +1,8 @@
-
 /* =========================================
    QUIZ CLASH - GAME SCRIPT
 ========================================= */
 
 const $ = (id) => document.getElementById(id);
-
-// RENDER BACKEND URL
-const API_URL = "https://quiz-clash-1-0.onrender.com";
 
 const screens = [
   "home-screen",
@@ -30,8 +26,8 @@ function showScreen(screenId) {
 const MAX_HEARTS = 5;
 const MIN_QUESTIONS = 10;
 const TOTAL_QUESTIONS = 10;
-const QUESTION_TIME = 15;
-const CRIT_STREAK_STEP = 3;
+const QUESTION_TIME = 15; // seconds per question
+const CRIT_STREAK_STEP = 3; // every 3 consecutive right answers = 2x damage
 
 let selectedCharacter = "male";
 let playerName = "STUDENT A";
@@ -43,6 +39,7 @@ let soundEnabled = true;
 let answered = false;
 let audioContext = null;
 
+// Timer & Streak State
 let timerInterval = null;
 let timeLeft = QUESTION_TIME;
 let timerPaused = false;
@@ -52,6 +49,7 @@ let battleStartTime = 0;
 let pauseStartTime = 0;
 let totalPausedMs = 0;
 
+// Edit Question State
 let editingQuestionId = null;
 
 /* =========================================
@@ -60,53 +58,25 @@ let editingQuestionId = null;
 
 let questions = [];
 
-async function apiRequest(endpoint, options = {}) {
-  const response = await fetch(`${API_URL}${endpoint}`, options);
-
-  const result = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(
-      result.message || `Server error: ${response.status}`
-    );
-  }
-
-  return result;
-}
-
 async function loadQuestionsFromServer() {
   try {
-    const result = await apiRequest("/api/questions");
-
-    if (!Array.isArray(result)) {
-      throw new Error("Invalid questions response.");
-    }
-
-    questions = result;
+    const response = await fetch("/api/questions");
+    if (!response.ok) throw new Error("Server error " + response.status);
+    questions = await response.json();
   } catch (error) {
-    console.error("Question loading failed:", error);
-
+    console.warn("Questions could not be loaded from the database:", error);
     questions = [];
-
-    alert(
-      "Could not load questions from the server.\n\n" +
-      error.message
-    );
   }
-
   renderSavedQuestions();
 }
 
 async function migrateLocalQuestions() {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem("quizClashQuestions") || "[]"
-    );
-
+    const saved = JSON.parse(localStorage.getItem("quizClashQuestions") || "[]");
     if (!Array.isArray(saved) || saved.length === 0) return;
 
     for (const item of saved) {
-      await apiRequest("/api/validate-question", {
+      await fetch("/api/validate-question", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -117,9 +87,7 @@ async function migrateLocalQuestions() {
         })
       });
     }
-
     localStorage.removeItem("quizClashQuestions");
-
   } catch (error) {
     console.warn("Migration skipped:", error);
   }
@@ -136,17 +104,11 @@ function resetQuestionFormState() {
 
 function startEditingQuestion(item) {
   editingQuestionId = item.id;
-
-  $("category-input").value =
-    item.category || "GENERAL KNOWLEDGE";
-
+  $("category-input").value = item.category || "GENERAL KNOWLEDGE";
   $("question-input").value = item.question;
   $("correct-input").value = item.correctAnswer;
 
-  const wrongChoices = item.choices.filter(
-    choice => choice !== item.correctAnswer
-  );
-
+  const wrongChoices = item.choices.filter(choice => choice !== item.correctAnswer);
   $("wrong1-input").value = wrongChoices[0] || "";
   $("wrong2-input").value = wrongChoices[1] || "";
   $("wrong3-input").value = wrongChoices[2] || "";
@@ -157,7 +119,6 @@ function startEditingQuestion(item) {
 
   $("setup-screen").scrollIntoView({ behavior: "smooth" });
   $("question-input").focus();
-
   playSound("select");
 }
 
@@ -175,8 +136,7 @@ function renderSavedQuestions() {
   list.innerHTML = "";
 
   if (questions.length === 0) {
-    list.innerHTML =
-      '<p class="empty-questions">No questions added yet.</p>';
+    list.innerHTML = '<p class="empty-questions">No questions added yet.</p>';
     return;
   }
 
@@ -202,8 +162,7 @@ function renderSavedQuestions() {
       .filter(choice => choice !== item.correctAnswer)
       .forEach((choice, choiceIndex) => {
         const wrong = document.createElement("p");
-        wrong.textContent =
-          `Wrong choice ${choiceIndex + 1}: ${choice}`;
+        wrong.textContent = `Wrong choice ${choiceIndex + 1}: ${choice}`;
         card.appendChild(wrong);
       });
 
@@ -214,10 +173,7 @@ function renderSavedQuestions() {
     editBtn.type = "button";
     editBtn.className = "pixel-button edit-question";
     editBtn.textContent = "EDIT";
-
-    editBtn.addEventListener("click", () => {
-      startEditingQuestion(item);
-    });
+    editBtn.addEventListener("click", () => startEditingQuestion(item));
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
@@ -226,29 +182,21 @@ function renderSavedQuestions() {
 
     removeBtn.addEventListener("click", async () => {
       try {
-        await apiRequest(`/api/questions/${item.id}`, {
+        const response = await fetch("/api/questions/" + item.id, {
           method: "DELETE"
         });
-
+        if (!response.ok) throw new Error("Delete failed");
         if (editingQuestionId === item.id) {
           resetQuestionFormState();
         }
-
         await loadQuestionsFromServer();
-
       } catch (error) {
-        console.error(error);
-
-        alert(
-          "Could not delete the question.\n\n" +
-          error.message
-        );
+        alert("Could not delete the question. Is the server running?");
       }
     });
 
     actions.appendChild(editBtn);
     actions.appendChild(removeBtn);
-
     card.appendChild(actions);
     list.appendChild(card);
   });
@@ -261,9 +209,7 @@ function renderSavedQuestions() {
 $("question-form").addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const category =
-    $("category-input").value.trim() || "GENERAL KNOWLEDGE";
-
+  const category = $("category-input").value.trim() || "GENERAL KNOWLEDGE";
   const question = $("question-input").value.trim();
   const correctAnswer = $("correct-input").value.trim();
 
@@ -280,9 +226,7 @@ $("question-form").addEventListener("submit", async (event) => {
     return;
   }
 
-  if (
-    new Set(choices.map(choice => choice.toLowerCase())).size !== 4
-  ) {
+  if (new Set(choices.map(choice => choice.toLowerCase())).size !== 4) {
     alert("Each answer choice must be different.");
     return;
   }
@@ -290,48 +234,30 @@ $("question-form").addEventListener("submit", async (event) => {
   const url = editingQuestionId
     ? `/api/questions/${editingQuestionId}`
     : "/api/validate-question";
-
   const method = editingQuestionId ? "PUT" : "POST";
 
-  const saveButton = $("save-question-btn");
-  saveButton.disabled = true;
-
   try {
-    const result = await apiRequest(url, {
+    const response = await fetch(url, {
       method,
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        category,
-        question,
-        correctAnswer,
-        choices
-      })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category, question, correctAnswer, choices })
     });
 
-    if (!result.success) {
-      throw new Error(result.message || "Question could not be saved.");
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      alert(result.message || "Question could not be saved.");
+      return;
     }
-
-    resetQuestionFormState();
-
-    await loadQuestionsFromServer();
-
-    $("question-input").focus();
-    playSound("select");
-
   } catch (error) {
-    console.error("Question saving failed:", error);
-
-    alert(
-      "Could not save your question.\n\n" +
-      error.message
-    );
-
-  } finally {
-    saveButton.disabled = false;
+    alert("Could not reach the server. Make sure app.py is running.");
+    return;
   }
+
+  resetQuestionFormState();
+  await loadQuestionsFromServer();
+  $("question-input").focus();
+  playSound("select");
 });
 
 /* =========================================
@@ -340,60 +266,41 @@ $("question-form").addEventListener("submit", async (event) => {
 
 async function loadLeaderboard() {
   const list = $("leaderboard-list");
-
-  list.innerHTML =
-    '<p class="empty-questions">Loading scores...</p>';
+  list.innerHTML = '<p class="empty-questions">Loading scores...</p>';
 
   try {
-    const scores = await apiRequest("/api/leaderboard");
-
-    if (!Array.isArray(scores)) {
-      throw new Error("Invalid leaderboard response.");
-    }
+    const response = await fetch("/api/leaderboard");
+    if (!response.ok) throw new Error("Failed to fetch leaderboard");
+    const scores = await response.json();
 
     if (scores.length === 0) {
-      list.innerHTML =
-        '<p class="empty-questions">No battle records yet. Be the first!</p>';
+      list.innerHTML = '<p class="empty-questions">No battle records yet. Be the first!</p>';
       return;
     }
 
     list.innerHTML = "";
-
     scores.forEach((entry, index) => {
       const rank = index + 1;
-
       const row = document.createElement("div");
       row.className = `leaderboard-row rank-${rank}`;
 
-      const charLabel =
-        entry.character === "female" ? "STUDENT B" : "STUDENT A";
-
-      const heartsText =
-        "❤️".repeat(entry.playerHearts) +
-        "🖤".repeat(Math.max(0, MAX_HEARTS - entry.playerHearts));
+      const charLabel = entry.character === "female" ? "STUDENT B" : "STUDENT A";
+      const heartsText = "❤️".repeat(entry.playerHearts) + "🖤".repeat(Math.max(0, MAX_HEARTS - entry.playerHearts));
 
       row.innerHTML = `
         <div class="leaderboard-left">
           <span class="rank-badge">#${rank}</span>
           <div class="leaderboard-player">
             <strong>${escapeHtml(entry.playerName)}</strong>
-            <small>
-              ${charLabel} • MAX STREAK: ${entry.maxStreak}
-              • ${entry.timeSeconds}s
-            </small>
+            <small>${charLabel} • MAX STREAK: ${entry.maxStreak} • ${entry.timeSeconds}s</small>
           </div>
         </div>
         <div class="leaderboard-stats">${heartsText}</div>
       `;
-
       list.appendChild(row);
     });
-
   } catch (error) {
-    console.error("Leaderboard loading failed:", error);
-
-    list.innerHTML =
-      '<p class="empty-questions">Could not load leaderboard.</p>';
+    list.innerHTML = '<p class="empty-questions">Could not load leaderboard.</p>';
   }
 }
 
@@ -412,10 +319,10 @@ $("play-button").addEventListener("click", async () => {
 
   if (questions.length < MIN_QUESTIONS) {
     alert(
-      `You need at least ${MIN_QUESTIONS} questions to play!\n\n` +
-      `Current questions: ${questions.length}`
+      `You need at least ${MIN_QUESTIONS} questions to play!\n\nCurrent questions: ${questions.length}`
     );
 
+    renderSavedQuestions();
     showScreen("setup-screen");
     return;
   }
@@ -449,25 +356,17 @@ $("leaderboard-back").addEventListener("click", () => {
 });
 
 $("reset-leaderboard").addEventListener("click", async () => {
-  if (!confirm("Reset the entire leaderboard? This cannot be undone.")) {
-    return;
-  }
+  if (!confirm("Reset the entire leaderboard? This cannot be undone.")) return;
 
   try {
-    await apiRequest("/api/leaderboard", {
+    const response = await fetch("/api/leaderboard", {
       method: "DELETE"
     });
-
+    if (!response.ok) throw new Error("Reset failed");
     playSound("wrong");
     await loadLeaderboard();
-
   } catch (error) {
-    console.error(error);
-
-    alert(
-      "Could not reset the leaderboard.\n\n" +
-      error.message
-    );
+    alert("Could not reset the leaderboard. Make sure app.py is running.");
   }
 });
 
@@ -599,7 +498,6 @@ function playSound(type) {
     const sound = sounds[type] || sounds.select;
 
     oscillator.type = sound.wave;
-
     oscillator.frequency.setValueAtTime(
       sound.frequency,
       audioContext.currentTime
@@ -644,22 +542,10 @@ $("battle-sound").addEventListener("click", toggleSound);
 ========================================= */
 
 const SPRITE_FILES = {
-  male: {
-    idle: "student-a-idle.png",
-    attack: "student-a-attack.png"
-  },
-  female: {
-    idle: "student-b-idle.png",
-    attack: "student-b-attack.png"
-  },
-  enemy: {
-    idle: "quiz-bot-idle.png",
-    attack: "quiz-bot-attack.png"
-  },
-  enemyHome: {
-    idle: "quiz-bot-front.png",
-    attack: "quiz-bot-front.png"
-  }
+  male:   { idle: "student-a-idle.png", attack: "student-a-attack.png" },
+  female: { idle: "student-b-idle.png", attack: "student-b-attack.png" },
+  enemy:  { idle: "quiz-bot-idle.png",  attack: "quiz-bot-attack.png" },
+  enemyHome: { idle: "quiz-bot-front.png", attack: "quiz-bot-front.png" }
 };
 
 const sprites = {};
@@ -669,7 +555,7 @@ Object.keys(SPRITE_FILES).forEach(type => {
 
   Object.keys(SPRITE_FILES[type]).forEach(pose => {
     const img = new Image();
-    img.src = "./" + SPRITE_FILES[type][pose];
+    img.src = "/static/sprites/" + SPRITE_FILES[type][pose];
     sprites[type][pose] = img;
   });
 });
@@ -686,39 +572,24 @@ function drawCharacter(canvas, type, pose = "idle", time = 0) {
   if (!img || !img.complete || img.naturalWidth === 0) return;
 
   let bob = 0;
-
   if (pose === "idle") bob = Math.sin(time / 280) * 3;
   if (pose === "victory") bob = Math.sin(time / 130) * 8;
 
   const margin = 10;
   const maxW = canvas.width - margin * 2;
   const maxH = canvas.height - margin * 2;
-
-  const scale = Math.min(
-    maxW / img.naturalWidth,
-    maxH / img.naturalHeight
-  );
+  const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
 
   const w = Math.round(img.naturalWidth * scale);
   const h = Math.round(img.naturalHeight * scale);
-
   const x = Math.round((canvas.width - w) / 2);
   const y = Math.round(canvas.height - margin - h + bob);
 
   ctx.fillStyle = "rgba(0,0,0,0.2)";
   ctx.beginPath();
-
-  ctx.ellipse(
-    canvas.width / 2,
-    canvas.height - margin + 2,
-    w * 0.35,
-    5,
-    0,
-    0,
-    Math.PI * 2
-  );
-
+  ctx.ellipse(canvas.width / 2, canvas.height - margin + 2, w * 0.35, 5, 0, 0, Math.PI * 2);
   ctx.fill();
+
   ctx.drawImage(img, x, y, w, h);
 }
 
@@ -760,7 +631,6 @@ requestAnimationFrame(animateCharacters);
 function updateTimerUI() {
   const bar = $("timer-bar");
   const text = $("timer-text");
-
   const pct = Math.max(0, (timeLeft / QUESTION_TIME) * 100);
 
   bar.style.width = pct + "%";
@@ -780,10 +650,8 @@ function updateTimerUI() {
 
 function startTimer() {
   stopTimer();
-
   timeLeft = QUESTION_TIME;
   timerPaused = false;
-
   updateTimerUI();
 
   timerInterval = setInterval(() => {
@@ -809,7 +677,6 @@ function pauseTimer() {
 function resumeTimer() {
   if (timerPaused) {
     timerPaused = false;
-
     if (pauseStartTime > 0) {
       totalPausedMs += performance.now() - pauseStartTime;
       pauseStartTime = 0;
@@ -826,19 +693,14 @@ function stopTimer() {
 
 function updateStreakBadge() {
   const badge = $("streak-badge");
-
-  const nextIsCrit =
-    (currentStreak + 1) % CRIT_STREAK_STEP === 0 &&
-    currentStreak > 0;
+  const nextIsCrit = (currentStreak + 1) % CRIT_STREAK_STEP === 0 && currentStreak > 0;
 
   if (nextIsCrit) {
     badge.textContent = `STREAK: ${currentStreak} 🔥 CRIT NEXT!`;
     badge.classList.add("hot");
-
   } else if (currentStreak > 0) {
     badge.textContent = `STREAK: ${currentStreak} 🔥`;
     badge.classList.remove("hot");
-
   } else {
     badge.textContent = "STREAK: 0";
     badge.classList.remove("hot");
@@ -847,16 +709,13 @@ function updateStreakBadge() {
 
 function triggerHitJuice(popupId, label, isCrit = false) {
   const arena = $("battle-arena");
-
   arena.classList.remove("shake");
   void arena.offsetWidth;
   arena.classList.add("shake");
 
   const popup = $(popupId);
-
   popup.textContent = label;
   popup.className = "damage-popup" + (isCrit ? " crit" : "");
-
   void popup.offsetWidth;
   popup.classList.add("show");
 }
@@ -886,27 +745,20 @@ function startBattle() {
     return;
   }
 
-  stopTimer();
-
   playerHP = MAX_HEARTS;
   enemyHP = MAX_HEARTS;
   currentQuestion = 0;
   currentStreak = 0;
   maxStreak = 0;
   answered = false;
-
   totalPausedMs = 0;
   pauseStartTime = 0;
-
   battleStartTime = performance.now();
 
   questionDeck = shuffle(questions).slice(0, TOTAL_QUESTIONS);
 
   const rawName = $("player-name-input").value.trim().toUpperCase();
-
-  const defaultName =
-    selectedCharacter === "male" ? "STUDENT A" : "STUDENT B";
-
+  const defaultName = selectedCharacter === "male" ? "STUDENT A" : "STUDENT B";
   playerName = rawName || defaultName;
 
   $("player-name").textContent = playerName;
@@ -914,7 +766,6 @@ function startBattle() {
 
   updateStreakBadge();
   updateHearts();
-
   showScreen("battle-screen");
   loadQuestion();
 
@@ -936,14 +787,9 @@ function loadQuestion() {
   const question = questionDeck[currentQuestion];
 
   $("question-number").textContent = currentQuestion + 1;
-  $("question-category").textContent =
-    question.category || "GENERAL KNOWLEDGE";
-
+  $("question-category").textContent = question.category || "GENERAL KNOWLEDGE";
   $("question-text").textContent = question.question;
-
-  $("feedback").textContent =
-    "Choose your answer! (Keys: A-D or 1-4)";
-
+  $("feedback").textContent = "Choose your answer! (Keys: A-D or 1-4)";
   $("feedback").className = "";
 
   $("next-question").disabled = true;
@@ -960,9 +806,7 @@ function loadQuestion() {
     button.type = "button";
     button.className = "answer-button";
     button.dataset.index = index;
-
-    button.textContent =
-      String.fromCharCode(65 + index) + ". " + choice;
+    button.textContent = String.fromCharCode(65 + index) + ". " + choice;
 
     answerContainer.appendChild(button);
   });
@@ -984,10 +828,8 @@ $("answer-options").addEventListener("click", (event) => {
 
 function handleTimeUp() {
   if (answered) return;
-
   answered = true;
   currentStreak = 0;
-
   updateStreakBadge();
 
   const question = questionDeck[currentQuestion];
@@ -995,10 +837,7 @@ function handleTimeUp() {
 
   buttons.forEach((button, index) => {
     button.disabled = true;
-
-    if (
-      question.displayChoices[index] === question.correctAnswer
-    ) {
+    if (question.displayChoices[index] === question.correctAnswer) {
       button.classList.add("correct");
     }
   });
@@ -1007,11 +846,9 @@ function handleTimeUp() {
 
   $("feedback").textContent =
     "TIME'S UP! CORRECT ANSWER: " + question.correctAnswer;
-
   $("feedback").className = "bad";
 
   animateFighter("enemy-fighter", "attack", "enemy");
-
   setTimeout(() => {
     animateFighter("player-fighter", "hurt", selectedCharacter);
     triggerHitJuice("player-damage", "-1 ❤️", false);
@@ -1029,7 +866,6 @@ function checkAnswer(selectedIndex) {
   stopTimer();
 
   const question = questionDeck[currentQuestion];
-
   const selectedAnswer = question.displayChoices[selectedIndex];
   const isCorrect = selectedAnswer === question.correctAnswer;
 
@@ -1038,9 +874,7 @@ function checkAnswer(selectedIndex) {
   buttons.forEach((button, index) => {
     button.disabled = true;
 
-    if (
-      question.displayChoices[index] === question.correctAnswer
-    ) {
+    if (question.displayChoices[index] === question.correctAnswer) {
       button.classList.add("correct");
     }
 
@@ -1051,64 +885,42 @@ function checkAnswer(selectedIndex) {
 
   if (isCorrect) {
     currentStreak++;
-
-    if (currentStreak > maxStreak) {
-      maxStreak = currentStreak;
-    }
+    if (currentStreak > maxStreak) maxStreak = currentStreak;
 
     const isCrit = currentStreak % CRIT_STREAK_STEP === 0;
     const damage = isCrit ? 2 : 1;
 
     enemyHP = Math.max(0, enemyHP - damage);
-
     updateStreakBadge();
 
     if (isCrit) {
-      $("feedback").textContent =
-        `CRITICAL HIT (${currentStreak}x STREAK)! DEALT 2 DAMAGE!`;
-
+      $("feedback").textContent = `CRITICAL HIT (${currentStreak}x STREAK)! DEALT 2 DAMAGE!`;
       playSound("crit");
-
     } else {
-      $("feedback").textContent =
-        "CORRECT! YOU ATTACKED THE QUIZ BOT!";
-
+      $("feedback").textContent = "CORRECT! YOU ATTACKED THE QUIZ BOT!";
       playSound("correct");
-
       setTimeout(() => playSound("attack"), 120);
     }
-
     $("feedback").className = "good";
 
     animateFighter("player-fighter", "attack", selectedCharacter);
-
     setTimeout(() => {
       animateFighter("enemy-fighter", "hurt", "enemy");
-
-      triggerHitJuice(
-        "enemy-damage",
-        isCrit ? "-2 ❤️ CRIT!" : "-1 ❤️",
-        isCrit
-      );
+      triggerHitJuice("enemy-damage", isCrit ? "-2 ❤️ CRIT!" : "-1 ❤️", isCrit);
     }, 160);
 
   } else {
     currentStreak = 0;
-
     updateStreakBadge();
-
     playerHP = Math.max(0, playerHP - 1);
 
     $("feedback").textContent =
       "WRONG! CORRECT ANSWER: " + question.correctAnswer;
-
     $("feedback").className = "bad";
 
     animateFighter("enemy-fighter", "attack", "enemy");
-
     setTimeout(() => {
       animateFighter("player-fighter", "hurt", selectedCharacter);
-
       triggerHitJuice("player-damage", "-1 ❤️", false);
     }, 180);
 
@@ -1124,10 +936,8 @@ function enableNextButton() {
 
   if (playerHP <= 0 || enemyHP <= 0) {
     $("next-question").textContent = "VIEW RESULTS [ENTER]";
-
   } else if (currentQuestion === questionDeck.length - 1) {
     $("next-question").textContent = "FINISH BATTLE [ENTER]";
-
   } else {
     $("next-question").textContent = "NEXT QUESTION [ENTER]";
   }
@@ -1146,7 +956,6 @@ function animateFighter(fighterId, pose, characterType) {
 
   if (pose === "attack") {
     fighter.classList.add("attacking");
-
   } else if (pose === "hurt") {
     fighter.classList.add("hurt");
   }
@@ -1166,12 +975,10 @@ function animateFighter(fighterId, pose, characterType) {
 
 function updateHearts() {
   $("player-hearts").textContent =
-    "❤️".repeat(playerHP) +
-    "🖤".repeat(MAX_HEARTS - playerHP);
+    "❤️".repeat(playerHP) + "🖤".repeat(MAX_HEARTS - playerHP);
 
   $("enemy-hearts").textContent =
-    "❤️".repeat(enemyHP) +
-    "🖤".repeat(MAX_HEARTS - enemyHP);
+    "❤️".repeat(enemyHP) + "🖤".repeat(MAX_HEARTS - enemyHP);
 }
 
 /* =========================================
@@ -1190,7 +997,6 @@ function advanceQuestion() {
 
   if (currentQuestion >= questionDeck.length) {
     finishBattle();
-
   } else {
     loadQuestion();
   }
@@ -1199,10 +1005,7 @@ function advanceQuestion() {
 $("next-question").addEventListener("click", advanceQuestion);
 
 document.addEventListener("keydown", (event) => {
-  const tag = document.activeElement
-    ? document.activeElement.tagName
-    : "";
-
+  const tag = document.activeElement ? document.activeElement.tagName : "";
   if (tag === "INPUT" || tag === "TEXTAREA") return;
 
   if (!$("battle-screen").classList.contains("active")) return;
@@ -1213,7 +1016,6 @@ document.addEventListener("keydown", (event) => {
     } else {
       openSettingsModal();
     }
-
     return;
   }
 
@@ -1230,13 +1032,11 @@ document.addEventListener("keydown", (event) => {
     if (event.key in keyMap) {
       const idx = keyMap[event.key];
       const buttons = document.querySelectorAll(".answer-button");
-
       if (buttons[idx] && !buttons[idx].disabled) {
         event.preventDefault();
         checkAnswer(idx);
       }
     }
-
   } else if (event.key === "Enter" || event.key === " ") {
     if (!$("next-question").disabled) {
       event.preventDefault();
@@ -1263,12 +1063,11 @@ const CUTSCENE_FILES = {
 function playCutscene(result) {
   return new Promise((resolve) => {
     const fileName = CUTSCENE_FILES[result]?.[selectedCharacter];
-
     const modal = $("cutscene-modal");
     const video = $("cutscene-video");
     const skipBtn = $("skip-cutscene");
 
-    if (!fileName || !modal || !video || !skipBtn) {
+    if (!fileName || !modal || !video) {
       resolve();
       return;
     }
@@ -1277,79 +1076,43 @@ function playCutscene(result) {
 
     const cleanup = () => {
       if (finished) return;
-
       finished = true;
-
       video.pause();
       video.removeAttribute("src");
       video.load();
-
       video.onended = null;
       video.onerror = null;
       skipBtn.onclick = null;
-
       modal.classList.remove("open");
       modal.setAttribute("aria-hidden", "true");
-
       resolve();
     };
 
     video.classList.toggle("defeat", result === "lose");
-
-    video.src = "./" + fileName;
+    video.src = "/static/videos/" + fileName;
     video.muted = !soundEnabled;
     video.volume = 1.0;
     video.currentTime = 0;
-
     video.onended = cleanup;
     video.onerror = cleanup;
-
     skipBtn.onclick = cleanup;
 
     modal.classList.add("open");
     modal.setAttribute("aria-hidden", "false");
 
     video.load();
-
     const playPromise = video.play();
-
     if (playPromise !== undefined) {
       playPromise.catch(() => cleanup());
     }
   });
 }
 
-async function finishBattle() {
-  stopTimer();
-
-  const elapsedSeconds = Number(
-    (
-      Math.max(
-        0,
-        performance.now() - battleStartTime - totalPausedMs
-      ) / 1000
-    ).toFixed(1)
-  );
-
-  let result;
-
-  if (playerHP > enemyHP) {
-    result = "win";
-
-  } else if (enemyHP > playerHP) {
-    result = "lose";
-
-  } else {
-    result = "draw";
-  }
-
-  // Save leaderboard score ONCE
+async function saveScore(elapsedSeconds) {
   try {
-    const scoreResult = await apiRequest("/api/leaderboard", {
+    await fetch("/api/leaderboard", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         playerName,
         character: selectedCharacter,
@@ -1358,19 +1121,12 @@ async function finishBattle() {
         timeSeconds: elapsedSeconds
       })
     });
-
-    if (!scoreResult.success) {
-      throw new Error("Score was not saved.");
-    }
-
   } catch (error) {
     console.warn("Could not save leaderboard score:", error);
   }
+}
 
-  if (result === "win" || result === "lose") {
-    await playCutscene(result);
-  }
-
+function showResultScreen(result, elapsedSeconds) {
   showScreen("result-screen");
 
   $("final-player-hearts").textContent = playerHP;
@@ -1381,40 +1137,65 @@ async function finishBattle() {
   if (result === "win") {
     $("result-eyebrow").textContent = "VICTORY!";
     $("result-title").textContent = "YOU WIN!";
-
     $("result-message").textContent =
       "CONGRATULATIONS, YOU ARE READY FOR YOUR QUIZ!";
-
     $("result-detail").textContent =
       "Your score has been recorded on the Tech Week Leaderboard!";
-
     playSound("win");
-
   } else if (result === "lose") {
     $("result-eyebrow").textContent = "BATTLE OVER";
     $("result-title").textContent = "YOU LOSE!";
-
     $("result-message").textContent =
       "YOU STILL HAVE TO STUDY, KIDDO!";
-
     $("result-detail").textContent =
       "Keep practicing. You can challenge the Quiz Bot again!";
-
     playSound("lose");
-
   } else {
     $("result-eyebrow").textContent = "DRAW!";
     $("result-title").textContent = "IT'S A TIE!";
-
     $("result-message").textContent =
       "YOU BOTH FOUGHT WELL!";
-
     $("result-detail").textContent =
       "You finished with the same number of hearts.";
-
     playSound("select");
   }
 }
+
+let battleFinishing = false; // guards against finishBattle running twice
+
+async function finishBattle() {
+  if (battleFinishing) return;
+  battleFinishing = true;
+
+  try {
+    stopTimer();
+    const elapsedSeconds = Number(
+      (Math.max(0, performance.now() - battleStartTime - totalPausedMs) / 1000).toFixed(1)
+    );
+
+    let result;
+    if (playerHP > enemyHP) {
+      result = "win";
+    } else if (enemyHP > playerHP) {
+      result = "lose";
+    } else {
+      result = "draw";
+    }
+
+    // Save the score ONCE (before the cutscene so it is never lost if skipped)
+    await saveScore(elapsedSeconds);
+
+    // Play win or defeat cutscene, then show the result screen
+    if (result === "win" || result === "lose") {
+      await playCutscene(result);
+    }
+
+    showResultScreen(result, elapsedSeconds);
+  } finally {
+    battleFinishing = false;
+  }
+}
+
 
 /* =========================================
    RESTART GAME
@@ -1429,10 +1210,7 @@ $("play-again").addEventListener("click", () => {
 ========================================= */
 
 updateSoundButtons();
-
-migrateLocalQuestions().then(() => {
-  loadQuestionsFromServer();
-});
+migrateLocalQuestions().then(loadQuestionsFromServer);
 
 drawCharacter($("home-player"), "male");
 drawCharacter($("home-enemy"), "enemyHome");
